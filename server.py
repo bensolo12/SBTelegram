@@ -7,7 +7,7 @@ from urllib.parse import urlsplit
 from aiohttp import WSMsgType, web
 
 
-ROOM_CODE_PATTERN = re.compile(r"[A-Za-z0-9_-]{8,64}")
+ROOM_CODE_PATTERN = re.compile(r"[A-Za-z0-9]{4}")
 MAX_SIGNAL_MESSAGE_SIZE = 128 * 1024
 INDEX_FILE = Path(__file__).with_name("index.html")
 ROOMS_KEY = web.AppKey("rooms", dict)
@@ -54,7 +54,7 @@ async def signal(request):
                         await send_error(socket, "Join a room before sending signaling data.")
                         break
                     if not ROOM_CODE_PATTERN.fullmatch(proposed_code):
-                        await send_error(socket, "Room codes must contain 8–64 letters, numbers, hyphens, or underscores.")
+                        await send_error(socket, "Room codes must contain exactly 4 letters or numbers.")
                         break
 
                     members = rooms.setdefault(proposed_code, set())

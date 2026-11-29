@@ -9,7 +9,7 @@ python -m pip install -r requirements.txt
 python server.py
 ```
 
-Open `http://localhost:8080` in both browsers. In the first browser, choose **Create room** and share the displayed room code. In the second, enter that code and choose **Join room**.
+Open `http://localhost:8080` in both browsers. In the first browser, choose **Create room** and share the displayed four-character alphanumeric room code. In the second, enter that code and choose **Join room**.
 
 ## Deploy online with Render
 
@@ -45,7 +45,7 @@ Replace the GitHub URL with your repository's URL. GitHub may ask you to authent
 
 ### 3. Connect the two clients
 
-Open the same HTTPS URL in both browsers. In the first, choose **Create room** and share the displayed room code. In the second, enter the code and choose **Join room**.
+Open the same HTTPS URL in both browsers. In the first, choose **Create room** and share the displayed four-character alphanumeric room code. In the second, enter the code and choose **Join room**.
 
 The room list is kept in server memory, so use one service instance. Free Render services can sleep after 15 minutes without traffic and may take about a minute to wake up. This app uses STUN for direct WebRTC connections; some restrictive networks also require a TURN relay.
 
