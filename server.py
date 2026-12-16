@@ -11,6 +11,8 @@ ROOM_CODE_PATTERN = re.compile(r"[A-Za-z0-9]{4}")
 MAX_SIGNAL_MESSAGE_SIZE = 128 * 1024
 INDEX_FILE = Path(__file__).with_name("index.html")
 ROOMS_KEY = web.AppKey("rooms", dict)
+BUTTON_LISTENERS_KEY = web.AppKey("button_listeners", set)
+BUTTON_PINS = {18, 19, 21, 22}
 
 
 async def serve_index(_request):
@@ -131,11 +133,79 @@ async def signal(request):
     return socket
 
 
+async def button_input(request):
+    origin = request.headers.get("Origin")
+    if origin and urlsplit(origin).netloc.lower() != request.host.lower():
+        raise web.HTTPForbidden(text="Cross-origin button connections are not allowed.")
+
+    socket = web.WebSocketResponse(
+        heartbeat=30,
+        max_msg_size=1024,
+    )
+    await socket.prepare(request)
+
+    listeners = request.app[BUTTON_LISTENERS_KEY]
+    listening = False
+    try:
+        async for message in socket:
+            if message.type == WSMsgType.TEXT:
+                try:
+                    data = json.loads(message.data)
+                except json.JSONDecodeError:
+                    await send_error(socket, "Button messages must be valid JSON.")
+                    break
+
+                if not isinstance(data, dict):
+                    await send_error(socket, "Button messages must be JSON objects.")
+                    break
+
+                if data.get("type") == "listen":
+                    if listening:
+                        await send_error(socket, "This connection is already listening.")
+                        break
+                    listeners.add(socket)
+                    listening = True
+                    await socket.send_json({"type": "ready"})
+                    continue
+
+                pin = data.get("pin")
+                if (
+                    data.get("type") != "button"
+                    or not isinstance(pin, int)
+                    or isinstance(pin, bool)
+                    or pin not in BUTTON_PINS
+                ):
+                    await send_error(socket, "Button events must identify GPIO 18, 19, 21, or 22.")
+                    break
+
+                event = {"type": "button", "pin": pin}
+                for listener in tuple(listeners):
+                    if listener.closed:
+                        listeners.discard(listener)
+                        continue
+                    try:
+                        await listener.send_json(event)
+                    except ConnectionError:
+                        listeners.discard(listener)
+                        request.app.logger.info("A button listener disconnected during delivery.")
+
+            elif message.type == WSMsgType.ERROR:
+                request.app.logger.warning("Button WebSocket error: %s", socket.exception())
+                break
+    finally:
+        if listening:
+            listeners.discard(socket)
+
+    return socket
+
+
 def create_app():
     app = web.Application()
     app[ROOMS_KEY] = {}
+    app[BUTTON_LISTENERS_KEY] = set()
     app.router.add_get("/", serve_index)
     app.router.add_get("/signal", signal)
+    app.router.add_get("/buttons", button_input)
     return app
 
 

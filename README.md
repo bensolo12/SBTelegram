@@ -11,6 +11,12 @@ python server.py
 
 Open `http://localhost:8080` in both browsers. In the first browser, choose **Create room** and share the displayed four-character alphanumeric room code. In the second, enter that code and choose **Join room**.
 
+## ESP-32 button input
+
+The browser listens for button events at `/buttons`. Use the Arduino sketch in `esp32/SBTelegramButtons/SBTelegramButtons.ino` to send GPIO presses to the same server. Set the Wi-Fi credentials and the server's LAN IP address in the sketch, then install the **WebSockets_Generic** library by Khoi Hoang in the Arduino IDE. Start the server on the same network and open its address in the browser. The default pin mapping is GPIO 18 = left, GPIO 19 = right, GPIO 21 = up, and GPIO 22 = down.
+
+Wire each momentary button between its GPIO pin and GND; the sketch enables `INPUT_PULLUP` and debounces presses. Use the ESP-32's 3.3V GPIO pins only. Each open browser tab receives the button events, which use the same three-press character decoder as the arrow keys.
+
 ## Deploy online with Render
 
 Render is one option for hosting this as a Python web service. It supports the WebSocket signaling endpoint. The folder must be in a Git repository connected to your Render account.

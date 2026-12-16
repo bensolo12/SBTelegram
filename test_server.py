@@ -69,6 +69,31 @@ class SignalingServerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.status, 200)
         self.assertIn("Connect two clients", await response.text())
 
+    async def test_button_events_are_broadcast_to_listeners(self):
+        listener = await self.client.ws_connect("/buttons")
+        await listener.send_json({"type": "listen"})
+        self.assertEqual(await listener.receive_json(), {"type": "ready"})
+
+        device = await self.client.ws_connect("/buttons")
+        await device.send_json({"type": "button", "pin": 18})
+        self.assertEqual(
+            await listener.receive_json(),
+            {"type": "button", "pin": 18},
+        )
+
+        await device.close()
+        await listener.close()
+
+    async def test_button_events_reject_unconfigured_gpio_pins(self):
+        for pin in (23, True, [], "18"):
+            with self.subTest(pin=pin):
+                device = await self.client.ws_connect("/buttons")
+                await device.send_json({"type": "button", "pin": pin})
+                response = await device.receive_json()
+                self.assertEqual(response["type"], "error")
+                self.assertIn("GPIO 18, 19, 21, or 22", response["message"])
+                await device.close()
+
 
 if __name__ == "__main__":
     unittest.main()

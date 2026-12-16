@@ -173,7 +173,8 @@
       <h1>Solomons-Borenstein Telegraph System</h1>
       <button id="connection-toggle" type="button" aria-controls="connection-controls" aria-expanded="false">Connection</button>
     </header>
-    <p>Use the arrow keys. Every three key presses produce one letter, number, punctuation mark, or space. Press → → ↑ before a letter to capitalize it. Press ↑ ↑ ↑ to send the current message.</p>
+    <p>Use the arrow keys or the ESP-32 buttons. Every three presses produce one letter, number, punctuation mark, or space. Press → → ↑ before a letter to capitalize it. Press ↑ ↑ ↑ to send the current message.</p>
+    <p id="button-status" aria-live="polite">Connecting to ESP-32 button input...</p>
 
     <section id="connection-controls" aria-labelledby="connection-heading" hidden>
       <h2 id="connection-heading">Connect two clients</h2>
@@ -192,7 +193,7 @@
     <div id="message-workspace">
       <section aria-labelledby="current-message-heading">
         <h2 id="current-message-heading">Current message</h2>
-        <p id="input-status" aria-live="polite">Waiting for arrow keys.</p>
+        <p id="input-status" aria-live="polite">Waiting for arrow keys or ESP-32 buttons.</p>
         <div id="decoded-text" role="log" aria-label="Current message" aria-live="polite"></div>
       </section>
 
@@ -319,6 +320,12 @@
       ArrowLeft: "left",
       ArrowRight: "right"
     };
+    const buttonDirections = {
+      18: "left",
+      19: "right",
+      21: "up",
+      22: "down"
+    };
     const sequence = [];
     const decodedText = document.querySelector("#decoded-text");
     const sentMessages = document.querySelector("#sent-messages");
@@ -330,7 +337,10 @@
     const joinRoomButton = document.querySelector("#join-room");
     const disconnectButton = document.querySelector("#disconnect");
     const connectionStatus = document.querySelector("#connection-status");
+    const buttonStatus = document.querySelector("#button-status");
     let shiftNextCharacter = false;
+    let buttonSocket = null;
+    let buttonReconnectDelay = 1000;
     let signalSocket = null;
     let peerConnection = null;
     let dataChannel = null;
@@ -618,7 +628,89 @@
       }
       appendConversationMessage("You", text);
       decodedText.textContent = "";
-      inputStatus.textContent = "Message sent. Waiting for arrow keys.";
+      inputStatus.textContent = "Message sent. Waiting for arrow keys or ESP-32 buttons.";
+    }
+
+    function registerDirection(direction) {
+      sequence.push(direction);
+      if (sequence.length < 3) {
+        inputStatus.textContent = `${shiftNextCharacter ? "Shift ready; " : ""}Input: ${sequence.join(" ")}`;
+        return;
+      }
+
+      const code = sequence.join(" ");
+      sequence.length = 0;
+      if (code === "right right up") {
+        shiftNextCharacter = true;
+        inputStatus.textContent = "Shift ready: the next letter will be uppercase.";
+        return;
+      }
+
+      if (code === "up up up") {
+        shiftNextCharacter = false;
+        sendCurrentMessage();
+        return;
+      }
+
+      const character = characters[code];
+      if (character !== undefined) {
+        const outputCharacter = shiftNextCharacter && /^[a-z]$/.test(character)
+          ? character.toUpperCase()
+          : character;
+        shiftNextCharacter = false;
+        decodedText.textContent += outputCharacter;
+        inputStatus.textContent = "Waiting for arrow keys or ESP-32 buttons.";
+      } else {
+        inputStatus.textContent = shiftNextCharacter
+          ? "Unrecognized sequence. Shift is still ready."
+          : "Unrecognized sequence.";
+      }
+    }
+
+    function connectButtonInput() {
+      const socketProtocol = location.protocol === "https:" ? "wss:" : "ws:";
+      const socket = new WebSocket(`${socketProtocol}//${location.host}/buttons`);
+      buttonSocket = socket;
+
+      socket.addEventListener("open", () => {
+        if (buttonSocket !== socket) {
+          return;
+        }
+        buttonReconnectDelay = 1000;
+        socket.send(JSON.stringify({ type: "listen" }));
+      });
+      socket.addEventListener("message", (event) => {
+        if (buttonSocket !== socket) {
+          return;
+        }
+        let message;
+        try {
+          message = JSON.parse(event.data);
+        } catch (error) {
+          buttonStatus.textContent = `Invalid ESP-32 input message: ${error.message}`;
+          return;
+        }
+
+        if (message.type === "ready") {
+          buttonStatus.textContent = "ESP-32 button input connected.";
+        } else if (message.type === "button" && buttonDirections[message.pin]) {
+          registerDirection(buttonDirections[message.pin]);
+        } else if (message.type === "error") {
+          buttonStatus.textContent = `ESP-32 input error: ${message.message}`;
+        }
+      });
+      socket.addEventListener("close", () => {
+        if (buttonSocket !== socket) {
+          return;
+        }
+        buttonSocket = null;
+        buttonStatus.textContent = "ESP-32 button input disconnected; reconnecting...";
+        window.setTimeout(connectButtonInput, buttonReconnectDelay);
+        buttonReconnectDelay = Math.min(buttonReconnectDelay * 2, 30000);
+      });
+      socket.addEventListener("error", () => {
+        buttonStatus.textContent = "Could not connect to ESP-32 button input.";
+      });
     }
 
     connectionToggle.addEventListener("click", () => {
@@ -658,40 +750,10 @@
       }
 
       event.preventDefault();
-      sequence.push(direction);
-      if (sequence.length < 3) {
-        inputStatus.textContent = `${shiftNextCharacter ? "Shift ready; " : ""}Input: ${sequence.join(" ")}`;
-        return;
-      }
-
-      const code = sequence.join(" ");
-      sequence.length = 0;
-      if (code === "right right up") {
-        shiftNextCharacter = true;
-        inputStatus.textContent = "Shift ready: the next letter will be uppercase.";
-        return;
-      }
-
-      if (code === "up up up") {
-        shiftNextCharacter = false;
-        sendCurrentMessage();
-        return;
-      }
-
-      const character = characters[code];
-      if (character !== undefined) {
-        const outputCharacter = shiftNextCharacter && /^[a-z]$/.test(character)
-          ? character.toUpperCase()
-          : character;
-        shiftNextCharacter = false;
-        decodedText.textContent += outputCharacter;
-        inputStatus.textContent = "Waiting for arrow keys.";
-      } else {
-        inputStatus.textContent = shiftNextCharacter
-          ? "Unrecognized sequence. Shift is still ready."
-          : "Unrecognized sequence.";
-      }
+      registerDirection(direction);
     });
+
+    connectButtonInput();
   </script>
 </body>
 </html>
