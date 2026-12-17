@@ -7,7 +7,7 @@
 
 const char* WIFI_SSID = "Smallacres Wifi";
 const char* WIFI_PASSWORD = "01202420560";
-const char* SERVER_HOST = "74.220.51.0/24";
+const char* SERVER_HOST = "74.220.51.0.24";
 const uint16_t SERVER_PORT = 8080;
 const char* SERVER_PATH = "/buttons";
 

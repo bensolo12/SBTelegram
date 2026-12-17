@@ -17,6 +17,12 @@ The browser listens for button events at `/buttons`. Use the Arduino sketch in `
 
 Wire each momentary button between its GPIO pin and GND; the sketch enables `INPUT_PULLUP` and debounces presses. Use the ESP-32's 3.3V GPIO pins only. Each open browser tab receives the button events, which use the same three-press character decoder as the arrow keys.
 
+## ESP-32 to ESP-32 messages over the internet
+
+The `ESP32_WorkingButtons/ESP32_WorkingButtons.ino` sketch can send completed messages to another ESP-32 through this server. Deploy the server using the Render instructions below, then install **WebSockets_Generic** by Khoi Hoang in the Arduino IDE. In the sketch, set `WIFI_SSID`, `WIFI_PASSWORD`, and `SERVER_HOST` (hostname only, without `https://`). Set `DEVICE_ROOM` to the same random 32-character hexadecimal key on both devices; in PowerShell, generate one with `[guid]::NewGuid().ToString("N")`. Paste the trusted root CA certificate for your server into `SERVER_CA_CERT` so the sketch can verify its secure WebSocket connection.
+
+Upload the sketch to both devices. Enter a message using the buttons, then press ↑ ↑ ↑ (`UUU`) to send it. The receiving ESP-32 prints it in the Serial Monitor at 115200 baud. Both devices must be online and connected to the same room at the same time; the server relays messages live and does not store them for offline delivery. Keep the room key private and replace the example value before use.
+
 ## Deploy online with Render
 
 Render is one option for hosting this as a Python web service. It supports the WebSocket signaling endpoint. The folder must be in a Git repository connected to your Render account.
